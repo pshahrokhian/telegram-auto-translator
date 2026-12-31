@@ -15,6 +15,7 @@ SOURCES = [
     "glassnode",
     "cryptoquant_official",
     "rektcapitalinsider",
+    "cointelegraph",
 ]
 
 STATE_FILE = "last_id.txt"
