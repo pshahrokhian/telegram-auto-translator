@@ -82,16 +82,17 @@ def clean_post_text(text):
     return text.strip()
 
 
-def rtl_message(text):
-    """Set RTL base direction and isolate the LTR source URL."""
-    if not text:
-        return text
-    text = re.sub(
-        r"(منبع:\s*)(https?://\S+)",
-        lambda m: m.group(1) + "\u2066" + m.group(2) + "\u2069",
-        text
-    )
-    return "\u200f" + text
+def format_caption(translated, source_url):
+    """Render the source as non-clickable code and link only our own channel."""
+    body = html.escape(translated.strip())
+    source = html.escape(source_url)
+    own_channel = '<a href="https://t.me/CryptoWatchFa">@CryptoWatchFa</a>'
+    parts = []
+    if body:
+        parts.append(body)
+    parts.append(f"منبع: <code>{source}</code>")
+    parts.append(own_channel)
+    return "\u200f" + "\n\n".join(parts)
 
 
 def translate(text):
@@ -251,10 +252,8 @@ def publish(channel, post):
     original = post["text"].strip()
     translated = translate(original) if original else ""
 
-    # Drop external URLs and retain only the original Telegram post as source.
-    footer = f"\n\nمنبع: {post['url']}"
-    caption = (translated + footer).strip() if translated else ("منبع: " + post["url"])
-    caption = rtl_message(caption)
+    # Keep the source visible but non-clickable; link only our destination channel.
+    caption = format_caption(translated, post["url"])
 
     if post["media"]:
         first = True
