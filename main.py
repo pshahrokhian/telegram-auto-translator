@@ -199,7 +199,15 @@ def publish(channel, post):
     if post["media"]:
         first = True
         for kind, media_url in post["media"]:
-            send_media(kind, media_url, caption if first else "")
+            try:
+                send_media(kind, media_url, caption if first else "")
+            except Exception as error:
+                print(f"[{channel}] media delivery failed for post {post['id']}: {error}; sending translated text instead")
+                if first and caption:
+                    send_text(caption)
+                elif first:
+                    send_text(f"رسانه پست در تلگرام قابل انتقال نبود.\nمنبع: {post['url']}")
+                return
             first = False
             time.sleep(0.4)
         # If caption exceeds media caption limit, send the remainder as text.
