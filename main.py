@@ -68,6 +68,31 @@ def save_state(state):
         json.dump(state, f, ensure_ascii=False, indent=2)
 
 
+def clean_post_text(text):
+    """Remove raw URLs while preserving surrounding prose and @channel handles."""
+    if not text:
+        return ""
+    text = re.sub(r"(?i)\b(?:https?://|www\.)[^\s<>]+", "", text)
+    text = re.sub(r"(?i)\b(?:t\.me|telegram\.me)/[^\s<>]+", "", text)
+    text = re.sub(r"[ \t]+([،؛:!?؟.,])", r"\1", text)
+    text = re.sub(r"[ \t]{2,}", " ", text)
+    text = re.sub(r" *\n *", "\n", text)
+    text = re.sub(r"\n{3,}", "\n\n", text)
+    return text.strip()
+
+
+def rtl_message(text):
+    """Set RTL base direction and isolate the LTR source URL."""
+    if not text:
+        return text
+    text = re.sub(
+        r"(منبع:\s*)(https?://\S+)",
+        lambda m: m.group(1) + "\u2066" + m.group(2) + "\u2069",
+        text
+    )
+    return "\u200f" + text
+
+
 def translate(text):
     if not text.strip():
         return ""
@@ -188,7 +213,7 @@ def fetch_channel(channel):
             continue
 
         text_node = node.select_one(".tgme_widget_message_text")
-        raw_text = text_node.get_text("\n", strip=True) if text_node else ""
+        raw_text = clean_post_text(text_node.get_text("\n", strip=True)) if text_node else ""
 
         # Preserve URLs from the original post while translating its prose.
         links = []
@@ -223,14 +248,10 @@ def publish(channel, post):
     original = post["text"].strip()
     translated = translate(original) if original else ""
 
-    # Keep original destinations/URLs clickable and add the source post.
-    footer_links = [u for u in post["links"] if u not in translated]
-    footer = ""
-    if footer_links:
-        footer += "\n\nپیوندهای اصلی:\n" + "\n".join(footer_links)
-    footer += f"\n\nمنبع: {post['url']}"
-
+    # Drop external URLs and retain only the original Telegram post as source.
+    footer = f"\n\nمنبع: {post['url']}"
     caption = (translated + footer).strip() if translated else ("منبع: " + post["url"])
+    caption = rtl_message(caption)
 
     if post["media"]:
         first = True
