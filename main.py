@@ -28,6 +28,10 @@ SOURCES = [
     "investigations",
     "CoinDeskGlobal",
     "binance_announcements",
+    "TreeNewsFeed",
+    "BlackBlockMarkets",
+    "bitcoin_industry",
+    "CertiKCommunity",
 ]
 
 STATE_FILE = "last_id.txt"
