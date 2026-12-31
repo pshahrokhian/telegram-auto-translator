@@ -34,6 +34,18 @@ SOURCES = [
     "bitcoin_industry",
     "lookonchainchannel",
     "CoinBureau",
+    "theblockbeats",
+    "ChannelPANews",
+    "foresightnews",
+    "TechFlowDaily",
+    "Odaily_News",
+    "jinse2017",
+    "RBCcrypto",
+    "forklog",
+    "coinnesskr",
+    "tokenpost_kr",
+    "uzmancoin",
+    "coinkolik",
 ]
 
 STATE_FILE = "last_id.txt"
