@@ -148,7 +148,7 @@ def fetch_channel(channel):
             continue
 
         text_node = node.select_one(".tgme_widget_message_text")
-        raw_text = text_node.get_text("\\n", strip=True) if text_node else ""
+        raw_text = text_node.get_text("\n", strip=True) if text_node else ""
 
         # Preserve URLs from the original post while translating its prose.
         links = []
@@ -178,8 +178,8 @@ def publish(channel, post):
     footer_links = [u for u in post["links"] if u not in translated]
     footer = ""
     if footer_links:
-        footer += "\\n\\nپیوندهای اصلی:\\n" + "\\n".join(footer_links)
-    footer += f"\\n\\nمنبع: {post['url']}"
+        footer += "\n\nپیوندهای اصلی:\n" + "\n".join(footer_links)
+    footer += f"\n\nمنبع: {post['url']}"
 
     caption = (translated + footer).strip() if translated else ("منبع: " + post["url"])
 
