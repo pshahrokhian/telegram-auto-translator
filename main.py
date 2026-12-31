@@ -19,6 +19,9 @@ SOURCES = [
     "rektcapitalinsider",
     "cointelegraph",
     "wublockchainenglish",
+    "CoingraphNews",
+    "WatcherGuru",
+    "cryptocurrency_media",
 ]
 
 STATE_FILE = "last_id.txt"
