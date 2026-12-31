@@ -203,8 +203,10 @@ def main():
         try:
             posts = fetch_channel(channel)
             if not posts:
-                print(f"[{channel}] no posts found")
+                print(f"[{channel}] CHECK FAILED: page loaded but no posts were parsed")
                 continue
+
+            print(f"[{channel}] checked OK: {len(posts)} posts visible; latest ID={posts[-1]['id']}")
 
             # First run for a newly added source: set its baseline to the latest
             # visible post, so its historical archive is not reposted.
@@ -215,6 +217,7 @@ def main():
                 continue
 
             pending = [p for p in posts if p["id"] > state[channel]]
+            print(f"[{channel}] new posts found: {len(pending)}")
             for post in pending:
                 try:
                     publish(channel, post)
