@@ -5,5 +5,8 @@
   "cryptoquant_official": 3961,
   "rektcapitalinsider": 2247,
   "cointelegraph": 74205,
-  "wublockchainenglish": 27327
+  "wublockchainenglish": 27327,
+  "CoingraphNews": 23845,
+  "WatcherGuru": 17020,
+  "cryptocurrency_media": 83888
 }
