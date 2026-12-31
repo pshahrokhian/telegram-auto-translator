@@ -12,8 +12,11 @@
   "CryptoRankNews": 13563,
   "unfolded": 20722,
   "the_block_crypto": 37092,
-  "defillama_tg": 2085,
-  "investigations": 379,
-  "CoinDeskGlobal": 26013,
-  "binance_announcements": 9290
+  "defillama_tg": 2086,
+  "investigations": 380,
+  "CoinDeskGlobal": 26014,
+  "binance_announcements": 9291,
+  "TreeNewsFeed": 8205,
+  "BlackBlockMarkets": 2099,
+  "bitcoin_industry": 2451
 }
