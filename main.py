@@ -32,6 +32,8 @@ SOURCES = [
     "BlackBlockMarkets",
     "bitcoin_industry",
     "CertiKCommunity",
+    "lookonchain",
+    "CoinBureau",
 ]
 
 STATE_FILE = "last_id.txt"
