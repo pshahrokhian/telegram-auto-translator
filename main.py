@@ -1,6 +1,7 @@
 import os
 import re
 import json
+import html
 import time
 from datetime import datetime
 from zoneinfo import ZoneInfo
@@ -149,6 +150,7 @@ def send_text(text):
         telegram_post("sendMessage", {
             "chat_id": DESTINATION,
             "text": chunk,
+            "parse_mode": "HTML",
             "disable_web_page_preview": True
         }, timeout=60)
         text = text[len(chunk):].lstrip()
@@ -195,6 +197,7 @@ def send_media(kind, url, caption=""):
     payload = {"chat_id": DESTINATION, field: url}
     if caption:
         payload["caption"] = caption[:1024]
+        payload["parse_mode"] = "HTML"
     telegram_post(method, payload, timeout=90)
 
 
