@@ -31,13 +31,15 @@ SOURCES = [
     "TreeNewsFeed",
     "BlackBlockMarkets",
     "bitcoin_industry",
-    "CertiKCommunity",
-    "lookonchain",
+    "lookonchainchannel",
     "CoinBureau",
 ]
 
 STATE_FILE = "last_id.txt"
 LOCAL_TZ = ZoneInfo("Asia/Tehran")
+TELEGRAM_MIN_INTERVAL = 3.2
+_last_telegram_request = 0.0
+
 SESSION = requests.Session()
 SESSION.headers.update({
     "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/120 Safari/537.36"
@@ -85,23 +87,45 @@ def telegram_api(method):
     return f"https://api.telegram.org/bot{BOT_TOKEN}/{method}"
 
 
+def telegram_post(method, data, timeout=60):
+    """Send one Bot API request with global pacing and retry_after handling."""
+    global _last_telegram_request
+    for attempt in range(6):
+        elapsed = time.monotonic() - _last_telegram_request
+        if elapsed < TELEGRAM_MIN_INTERVAL:
+            time.sleep(TELEGRAM_MIN_INTERVAL - elapsed)
+        response = SESSION.post(telegram_api(method), data=data, timeout=timeout)
+        _last_telegram_request = time.monotonic()
+        try:
+            result = response.json()
+        except ValueError:
+            response.raise_for_status()
+            raise RuntimeError(f"Telegram {method} returned non-JSON response")
+        if response.status_code == 429 or result.get("error_code") == 429:
+            retry_after = max(1, int(result.get("parameters", {}).get("retry_after", 5)))
+            print(f"[Telegram] rate limited on {method}; retrying after {retry_after}s (attempt {attempt + 1}/6)")
+            if attempt == 5:
+                raise RuntimeError(f"Telegram {method} rate limit persisted: {result}")
+            time.sleep(retry_after + 1)
+            continue
+        if not response.ok or not result.get("ok"):
+            raise RuntimeError(f"Telegram {method} failed (HTTP {response.status_code}): {result}")
+        return result
+    raise RuntimeError(f"Telegram {method} failed after retries")
+
+
 def send_text(text):
-    # Telegram text limit is 4096 characters.
     while text:
         chunk = text[:4000]
         if len(text) > 4000:
             cut = chunk.rfind("\n")
             if cut > 1000:
                 chunk = chunk[:cut]
-        response = SESSION.post(telegram_api("sendMessage"), data={
+        telegram_post("sendMessage", {
             "chat_id": DESTINATION,
             "text": chunk,
             "disable_web_page_preview": True
-        }, timeout=40)
-        response.raise_for_status()
-        result = response.json()
-        if not result.get("ok"):
-            raise RuntimeError(f"Telegram sendMessage failed: {result}")
+        }, timeout=60)
         text = text[len(chunk):].lstrip()
 
 
@@ -146,11 +170,7 @@ def send_media(kind, url, caption=""):
     payload = {"chat_id": DESTINATION, field: url}
     if caption:
         payload["caption"] = caption[:1024]
-    response = SESSION.post(telegram_api(method), data=payload, timeout=90)
-    response.raise_for_status()
-    result = response.json()
-    if not result.get("ok"):
-        raise RuntimeError(f"Telegram {method} failed: {result}")
+    telegram_post(method, payload, timeout=90)
 
 
 def fetch_channel(channel):
@@ -214,20 +234,19 @@ def publish(channel, post):
 
     if post["media"]:
         first = True
+        media_sent = False
         for kind, media_url in post["media"]:
             try:
                 send_media(kind, media_url, caption if first else "")
+                media_sent = True
             except Exception as error:
-                print(f"[{channel}] media delivery failed for post {post['id']}: {error}; sending translated text instead")
-                if first and caption:
-                    send_text(caption)
-                elif first:
-                    send_text(f"رسانه پست در تلگرام قابل انتقال نبود.\nمنبع: {post['url']}")
+                print(f"[{channel}] media delivery failed for post {post['id']}: {error}")
+                if first:
+                    fallback = caption or f"رسانه پست در تلگرام قابل انتقال نبود.\nمنبع: {post['url']}"
+                    send_text(fallback)
                 return
             first = False
-            time.sleep(0.4)
-        # If caption exceeds media caption limit, send the remainder as text.
-        if len(caption) > 1024:
+        if media_sent and len(caption) > 1024:
             send_text(caption[1024:])
     elif caption:
         send_text(caption)
