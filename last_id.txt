@@ -9,7 +9,7 @@
   "CoingraphNews": 23845,
   "WatcherGuru": 17024,
   "cryptocurrency_media": 83888,
-  "CryptoRankNews": 13563,
+  "CryptoRankNews": 13562,
   "unfolded": 20722,
   "the_block_crypto": 37093,
   "defillama_tg": 2086,
