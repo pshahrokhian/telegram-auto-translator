@@ -2,6 +2,8 @@ import os
 import re
 import json
 import time
+from datetime import datetime
+from zoneinfo import ZoneInfo
 import requests
 from bs4 import BeautifulSoup
 from urllib.parse import urljoin
@@ -19,6 +21,7 @@ SOURCES = [
 ]
 
 STATE_FILE = "last_id.txt"
+LOCAL_TZ = ZoneInfo("Asia/Tehran")
 SESSION = requests.Session()
 SESSION.headers.update({
     "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/120 Safari/537.36"
@@ -160,11 +163,20 @@ def fetch_channel(channel):
                     links.append(href)
 
         media = extract_media(node)
+        time_node = node.select_one(".tgme_widget_message_date time[datetime]")
+        published_date = None
+        if time_node:
+            try:
+                stamp = time_node.get("datetime", "").replace("Z", "+00:00")
+                published_date = datetime.fromisoformat(stamp).astimezone(LOCAL_TZ).date().isoformat()
+            except (ValueError, TypeError):
+                published_date = None
         posts.append({
             "id": post_id,
             "text": raw_text,
             "links": links,
             "media": media,
+            "published_date": published_date,
             "url": f"https://t.me/{channel}/{post_id}",
         })
 
@@ -209,6 +221,9 @@ def main():
 
             print(f"[{channel}] checked OK: {len(posts)} posts visible; latest ID={posts[-1]['id']}")
 
+            # One-time backfill mode: publish only today's Cointelegraph posts.
+            backfill_today = channel == "cointelegraph" and state.get("_cointelegraph_backfill_today") == 1
+
             # First run for a newly added source: set its baseline to the latest
             # visible post, so its historical archive is not reposted.
             if channel not in state:
@@ -217,19 +232,42 @@ def main():
                 save_state(state)
                 continue
 
-            pending = [p for p in posts if p["id"] > state[channel]]
-            print(f"[{channel}] new posts found: {len(pending)}")
+            if backfill_today:
+                today = datetime.now(LOCAL_TZ).date().isoformat()
+                pending = [
+                    p for p in posts
+                    if p["id"] > state[channel] and p.get("published_date") == today
+                ]
+                print(f"[{channel}] today's backfill: {len(pending)} posts (date={today})")
+                if not pending:
+                    state[channel] = posts[-1]["id"]
+                    state.pop("_cointelegraph_backfill_today", None)
+                    print(f"[{channel}] today's backfill complete; latest ID={state[channel]}")
+                    save_state(state)
+                    continue
+            else:
+                pending = [p for p in posts if p["id"] > state[channel]]
+                print(f"[{channel}] new posts found: {len(pending)}")
+
+            failed = False
             for post in pending:
                 try:
                     publish(channel, post)
                     state[channel] = post["id"]
                     save_state(state)
-                    print(f"[{channel}] published post {post['id']}")
+                    print(f"[{channel}] published post {post['id']} (date={post.get('published_date')})")
                     time.sleep(1)
                 except Exception as error:
                     print(f"[{channel}] post {post['id']} failed: {error}")
+                    failed = True
                     # Stop this channel here; retry this post on the next run.
                     break
+
+            if backfill_today and not failed:
+                state[channel] = posts[-1]["id"]
+                state.pop("_cointelegraph_backfill_today", None)
+                print(f"[{channel}] today's backfill complete; latest ID={state[channel]}")
+                save_state(state)
 
         except Exception as error:
             print(f"[{channel}] channel fetch failed: {error}")
