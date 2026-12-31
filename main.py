@@ -1,53 +1,237 @@
 import os
+import re
+import json
+import time
 import requests
 from bs4 import BeautifulSoup
-from html import escape
+from urllib.parse import urljoin
 
 BOT_TOKEN = os.environ["BOT_TOKEN"]
-CHANNEL = "@BitcoinInsightsDailyFa"
-SOURCE = "https://t.me/s/BitcoinInsightsDaily"
+DESTINATION = "@CryptoWatchFa"
+
+SOURCES = [
+    "BitcoinInsightsDaily",
+    "BinanceResearch",
+    "glassnode",
+    "cryptoquant_official",
+    "rektcapitalinsider",
+]
+
+STATE_FILE = "last_id.txt"
+SESSION = requests.Session()
+SESSION.headers.update({
+    "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/120 Safari/537.36"
+})
+
+
+def load_state():
+    if not os.path.exists(STATE_FILE):
+        return {}
+    try:
+        with open(STATE_FILE, "r", encoding="utf-8") as f:
+            raw = f.read().strip()
+        if not raw:
+            return {}
+        # Backward compatibility with the previous single-channel numeric state.
+        if raw.isdigit():
+            return {"BitcoinInsightsDaily": int(raw)}
+        data = json.loads(raw)
+        return {str(k): int(v) for k, v in data.items()}
+    except Exception:
+        return {}
+
+
+def save_state(state):
+    with open(STATE_FILE, "w", encoding="utf-8") as f:
+        json.dump(state, f, ensure_ascii=False, indent=2)
+
 
 def translate(text):
+    if not text.strip():
+        return ""
     url = "https://translate.googleapis.com/translate_a/single"
-    r = requests.get(url, params={
+    response = SESSION.get(url, params={
         "client": "gtx",
-        "sl": "en",
+        "sl": "auto",
         "tl": "fa",
         "dt": "t",
         "q": text
-    }, timeout=30)
-    r.raise_for_status()
-    return "".join(x[0] for x in r.json()[0] if x[0])
+    }, timeout=40)
+    response.raise_for_status()
+    return "".join(part[0] for part in response.json()[0] if part and part[0])
 
-def send(text):
-    url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage"
-    r = requests.post(url, data={
-        "chat_id": CHANNEL,
-        "text": text,
-        "disable_web_page_preview": True
-    }, timeout=30)
-    r.raise_for_status()
 
-r = requests.get(SOURCE, timeout=30)
-r.raise_for_status()
-soup = BeautifulSoup(r.text, "html.parser")
+def telegram_api(method):
+    return f"https://api.telegram.org/bot{BOT_TOKEN}/{method}"
 
-posts = soup.select(".tgme_widget_message")
-last_id = int(open("last_id.txt").read()) if os.path.exists("last_id.txt") else 0
 
-new_posts = []
+def send_text(text):
+    # Telegram text limit is 4096 characters.
+    while text:
+        chunk = text[:4000]
+        if len(text) > 4000:
+            cut = chunk.rfind("\n")
+            if cut > 1000:
+                chunk = chunk[:cut]
+        response = SESSION.post(telegram_api("sendMessage"), data={
+            "chat_id": DESTINATION,
+            "text": chunk,
+            "disable_web_page_preview": True
+        }, timeout=40)
+        response.raise_for_status()
+        result = response.json()
+        if not result.get("ok"):
+            raise RuntimeError(f"Telegram sendMessage failed: {result}")
+        text = text[len(chunk):].lstrip()
 
-for post in posts:
-    post_id = post.get("data-post", "").split("/")[-1]
-    text = post.select_one(".tgme_widget_message_text")
 
-    if post_id.isdigit() and int(post_id) > last_id and text:
-        new_posts.append((int(post_id), text.get_text("\n", strip=True)))
+def extract_media(post):
+    media = []
+    seen = set()
 
-for post_id, text in sorted(new_posts):
-    fa = translate(text)
-    send(fa)
-    last_id = post_id
+    # Telegram public previews commonly expose photos as CSS background URLs.
+    for node in post.select(".tgme_widget_message_photo_wrap, .tgme_widget_message_video_thumb"):
+        candidates = [node.get("data-photo", ""), node.get("href", ""), node.get("style", "")]
+        for candidate in candidates:
+            match = re.search(r"url\(['\"]?(.*?)['\"]?\)", candidate)
+            value = match.group(1) if match else candidate
+            if value.startswith("//"):
+                value = "https:" + value
+            if value.startswith("http") and value not in seen:
+                kind = "photo"
+                media.append((kind, value))
+                seen.add(value)
 
-with open("last_id.txt", "w") as f:
-    f.write(str(last_id))
+    for node in post.select("video, video source, .tgme_widget_message_video source"):
+        value = node.get("src") or node.get("data-src")
+        if value:
+            value = urljoin("https://t.me", value)
+            if value.startswith("http") and value not in seen:
+                media.append(("video", value))
+                seen.add(value)
+
+    # Public channel pages may expose a downloadable document link.
+    for node in post.select(".tgme_widget_message_document_wrap a[href]"):
+        value = node.get("href", "")
+        if value.startswith("http") and value not in seen:
+            media.append(("document", value))
+            seen.add(value)
+
+    return media
+
+
+def send_media(kind, url, caption=""):
+    method = {"photo": "sendPhoto", "video": "sendVideo", "document": "sendDocument"}[kind]
+    field = {"photo": "photo", "video": "video", "document": "document"}[kind]
+    payload = {"chat_id": DESTINATION, field: url}
+    if caption:
+        payload["caption"] = caption[:1024]
+    response = SESSION.post(telegram_api(method), data=payload, timeout=90)
+    response.raise_for_status()
+    result = response.json()
+    if not result.get("ok"):
+        raise RuntimeError(f"Telegram {method} failed: {result}")
+
+
+def fetch_channel(channel):
+    url = f"https://t.me/s/{channel}"
+    response = SESSION.get(url, timeout=40)
+    response.raise_for_status()
+    soup = BeautifulSoup(response.text, "html.parser")
+    posts = []
+
+    for node in soup.select(".tgme_widget_message"):
+        data_post = node.get("data-post", "")
+        try:
+            post_id = int(data_post.rsplit("/", 1)[-1])
+        except (ValueError, AttributeError):
+            continue
+
+        text_node = node.select_one(".tgme_widget_message_text")
+        raw_text = text_node.get_text("\\n", strip=True) if text_node else ""
+
+        # Preserve URLs from the original post while translating its prose.
+        links = []
+        if text_node:
+            for anchor in text_node.select("a[href]"):
+                href = anchor.get("href", "").strip()
+                if href.startswith("http") and href not in links:
+                    links.append(href)
+
+        media = extract_media(node)
+        posts.append({
+            "id": post_id,
+            "text": raw_text,
+            "links": links,
+            "media": media,
+            "url": f"https://t.me/{channel}/{post_id}",
+        })
+
+    return sorted(posts, key=lambda item: item["id"])
+
+
+def publish(channel, post):
+    original = post["text"].strip()
+    translated = translate(original) if original else ""
+
+    # Keep original destinations/URLs clickable and add the source post.
+    footer_links = [u for u in post["links"] if u not in translated]
+    footer = ""
+    if footer_links:
+        footer += "\\n\\nپیوندهای اصلی:\\n" + "\\n".join(footer_links)
+    footer += f"\\n\\nمنبع: {post['url']}"
+
+    caption = (translated + footer).strip() if translated else ("منبع: " + post["url"])
+
+    if post["media"]:
+        first = True
+        for kind, media_url in post["media"]:
+            send_media(kind, media_url, caption if first else "")
+            first = False
+            time.sleep(0.4)
+        # If caption exceeds media caption limit, send the remainder as text.
+        if len(caption) > 1024:
+            send_text(caption[1024:])
+    elif caption:
+        send_text(caption)
+
+
+def main():
+    state = load_state()
+
+    for channel in SOURCES:
+        try:
+            posts = fetch_channel(channel)
+            if not posts:
+                print(f"[{channel}] no posts found")
+                continue
+
+            # First run for a newly added source: set its baseline to the latest
+            # visible post, so its historical archive is not reposted.
+            if channel not in state:
+                state[channel] = posts[-1]["id"]
+                print(f"[{channel}] initialized at post {state[channel]}; old posts skipped")
+                save_state(state)
+                continue
+
+            pending = [p for p in posts if p["id"] > state[channel]]
+            for post in pending:
+                try:
+                    publish(channel, post)
+                    state[channel] = post["id"]
+                    save_state(state)
+                    print(f"[{channel}] published post {post['id']}")
+                    time.sleep(1)
+                except Exception as error:
+                    print(f"[{channel}] post {post['id']} failed: {error}")
+                    # Stop this channel here; retry this post on the next run.
+                    break
+
+        except Exception as error:
+            print(f"[{channel}] channel fetch failed: {error}")
+
+    save_state(state)
+
+
+if __name__ == "__main__":
+    main()
