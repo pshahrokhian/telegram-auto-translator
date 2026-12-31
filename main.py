@@ -198,7 +198,6 @@ def publish(channel, post):
 
 def main():
     state = load_state()
-    send_text("آزمایش اتصال ربات به کانال CryptoWatchFa؛ در صورت مشاهده این پیام، ارسال پیام از طریق ربات موفق است.")
 
     for channel in SOURCES:
         try:
