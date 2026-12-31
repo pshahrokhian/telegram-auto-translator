@@ -12,16 +12,15 @@ BOT_TOKEN = os.environ["BOT_TOKEN"]
 DESTINATION = "@CryptoWatchFa"
 
 SOURCES = [
-    "BitcoinInsightsDaily",
+    "WatcherGuru",
+    "CoingraphNews",
+    "wublockchainenglish",
     "BinanceResearch",
+    "rektcapitalinsider",
+    "BitcoinInsightsDaily",
+    "cointelegraph",
     "glassnode",
     "cryptoquant_official",
-    "rektcapitalinsider",
-    "cointelegraph",
-    "wublockchainenglish",
-    "CoingraphNews",
-    "WatcherGuru",
-    "cryptocurrency_media",
 ]
 
 STATE_FILE = "last_id.txt"
