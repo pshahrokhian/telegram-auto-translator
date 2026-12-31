@@ -4,5 +4,6 @@
   "glassnode": 2295,
   "cryptoquant_official": 3961,
   "rektcapitalinsider": 2247,
-  "cointelegraph": 74205
+  "cointelegraph": 0,
+  "_cointelegraph_backfill_today": 1
 }
