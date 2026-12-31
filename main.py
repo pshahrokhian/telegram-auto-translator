@@ -21,6 +21,13 @@ SOURCES = [
     "cointelegraph",
     "glassnode",
     "cryptoquant_official",
+    "CryptoRankNews",
+    "unfolded",
+    "the_block_crypto",
+    "defillama_tg",
+    "investigations",
+    "CoinDeskGlobal",
+    "binance_announcements",
 ]
 
 STATE_FILE = "last_id.txt"
