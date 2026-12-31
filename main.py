@@ -18,6 +18,7 @@ SOURCES = [
     "cryptoquant_official",
     "rektcapitalinsider",
     "cointelegraph",
+    "wublockchainenglish",
 ]
 
 STATE_FILE = "last_id.txt"
