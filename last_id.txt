@@ -18,5 +18,6 @@
   "binance_announcements": 9291,
   "TreeNewsFeed": 8205,
   "BlackBlockMarkets": 2099,
-  "bitcoin_industry": 2451
+  "bitcoin_industry": 2451,
+  "CoinBureau": 21500
 }
