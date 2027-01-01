@@ -105,7 +105,13 @@ def split_text(text, limit):
 def format_body(text):
     # RLM at each line prevents mixed-script text from inheriting the wrong
     # direction in Telegram clients.
-    return html.escape("\u200f" + text.strip().replace("\n", "\n\u200f") + "\u200f")
+    lines = []
+    for line in text.strip().split("\n"):
+        if re.fullmatch(r"\s*(?:#\w+\s*)+", line):
+            # A hashtag-only line reads left to right, or the "#" signs jump sides.
+            line = "\u2066" + line.strip() + "\u2069"
+        lines.append("\u200f" + line)
+    return html.escape("\n".join(lines) + "\u200f")
 
 
 def format_footer(source_url):
@@ -122,8 +128,9 @@ def build_messages(translated, source_url, first_limit=MESSAGE_LIMIT):
     parts = []
     limit = first_limit
     while True:
-        room = limit - reserve - rest[:limit].count("\n")
-        head, tail = split_text(rest, max(room, limit // 2))
+        # Hashtag lines gain two isolate characters each.
+        room = limit - reserve - rest[:limit].count("\n") - 2 * rest[:limit].count("#")
+        head, tail = split_text(rest, max(room, limit // 3))
         body = format_body(head) if head else ""
         if not tail:
             parts.append("\n\n".join(x for x in (body, format_footer(source_url)) if x))
