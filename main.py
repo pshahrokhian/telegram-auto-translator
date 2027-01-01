@@ -98,14 +98,18 @@ def clean_post_text(text):
 
 
 def format_caption(translated, source_url):
-    """Render the source as non-clickable code and link only our own channel."""
-    body = html.escape(translated.strip())
+    """Keep Persian text RTL and isolate Latin URLs/handles as LTR segments."""
+    # RLM at each line/paragraph prevents mixed-script text from inheriting
+    # an incorrect direction in Telegram clients.
+    body_text = translated.strip()
+    body_text = "\u200f" + body_text.replace("\n", "\n\u200f") + "\u200f"
+    body = html.escape(body_text)
     source = html.escape(source_url)
-    own_channel = '<a href="https://t.me/CryptoWatchFa">@CryptoWatchFa</a>'
+    own_channel = '\u2066<a href="https://t.me/CryptoWatchFa">@CryptoWatchFa</a>\u2069'
     parts = []
-    if body:
+    if translated.strip():
         parts.append(body)
-    parts.append(f"منبع: <code>{source}</code>")
+    parts.append(f"\u200fمنبع: <code>\u2066{source}\u2069</code>")
     parts.append(own_channel)
     return "\u200f" + "\n\n".join(parts)
 
