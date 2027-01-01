@@ -19,6 +19,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          # A queued run must read the state saved by the run before it,
+          # not the commit that was current when it was triggered.
+          ref: main
 
       - uses: actions/setup-python@v5
         with:
@@ -37,4 +41,5 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add last_id.txt
           git diff --cached --quiet || git commit -m "Update last post ID"
+          git pull --rebase origin main
           git push
