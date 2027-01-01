@@ -3,6 +3,8 @@ import re
 import json
 import html
 import time
+import mimetypes
+import tempfile
 from datetime import datetime
 from zoneinfo import ZoneInfo
 import requests
@@ -126,14 +128,17 @@ def telegram_api(method):
     return f"https://api.telegram.org/bot{BOT_TOKEN}/{method}"
 
 
-def telegram_post(method, data, timeout=60):
-    """Send one Bot API request with global pacing and retry_after handling."""
+def telegram_post(method, data, timeout=60, files=None):
+    """Send one Bot API request with global pacing, multipart uploads and retry_after handling."""
     global _last_telegram_request
     for attempt in range(6):
         elapsed = time.monotonic() - _last_telegram_request
         if elapsed < TELEGRAM_MIN_INTERVAL:
             time.sleep(TELEGRAM_MIN_INTERVAL - elapsed)
-        response = SESSION.post(telegram_api(method), data=data, timeout=timeout)
+        if files:
+            for file_info in files.values():
+                file_info[1].seek(0)
+        response = SESSION.post(telegram_api(method), data=data, files=files, timeout=timeout)
         _last_telegram_request = time.monotonic()
         try:
             result = response.json()
@@ -205,13 +210,50 @@ def extract_media(post):
 
 
 def send_media(kind, url, caption=""):
+    """Download source media to the runner, then upload the actual file to Telegram."""
     method = {"photo": "sendPhoto", "video": "sendVideo", "document": "sendDocument"}[kind]
     field = {"photo": "photo", "video": "video", "document": "document"}[kind]
-    payload = {"chat_id": DESTINATION, field: url}
-    if caption:
-        payload["caption"] = caption[:1024]
-        payload["parse_mode"] = "HTML"
-    telegram_post(method, payload, timeout=90)
+    max_bytes = {"photo": 10, "video": 50, "document": 50}[kind] * 1024 * 1024
+    temp_path = None
+
+    try:
+        with SESSION.get(url, stream=True, timeout=(20, 90)) as download:
+            download.raise_for_status()
+            content_type = download.headers.get("Content-Type", "").split(";", 1)[0].strip().lower()
+            content_length = int(download.headers.get("Content-Length", "0") or 0)
+            if content_length > max_bytes:
+                raise RuntimeError(f"media is too large ({content_length} bytes; limit {max_bytes})")
+
+            extension = mimetypes.guess_extension(content_type) if content_type else None
+            if not extension:
+                extension = os.path.splitext(url.split("?", 1)[0])[1][:10] or ".bin"
+
+            total = 0
+            with tempfile.NamedTemporaryFile(prefix="cryptowatch_", suffix=extension, delete=False) as temp:
+                temp_path = temp.name
+                for chunk in download.iter_content(chunk_size=64 * 1024):
+                    if not chunk:
+                        continue
+                    total += len(chunk)
+                    if total > max_bytes:
+                        raise RuntimeError(f"media exceeded size limit ({max_bytes} bytes)")
+                    temp.write(chunk)
+
+        if total == 0:
+            raise RuntimeError("downloaded media is empty")
+
+        mime_type = content_type or mimetypes.guess_type(temp_path)[0] or "application/octet-stream"
+        payload = {"chat_id": DESTINATION}
+        if caption:
+            payload["caption"] = caption[:1024]
+            payload["parse_mode"] = "HTML"
+
+        with open(temp_path, "rb") as media_file:
+            upload = {field: (os.path.basename(temp_path), media_file, mime_type)}
+            telegram_post(method, payload, timeout=120, files=upload)
+    finally:
+        if temp_path and os.path.exists(temp_path):
+            os.remove(temp_path)
 
 
 def fetch_channel(channel):
