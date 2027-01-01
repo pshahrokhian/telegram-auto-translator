@@ -117,16 +117,33 @@ def format_caption(translated, source_url):
 def translate(text):
     if not text.strip():
         return ""
+
+    # Preserve hashtags exactly: translating them breaks their Telegram
+    # identity/search link (e.g. #bitcoin must not become #بیت_کوین).
+    hashtags = []
+
+    def protect_hashtag(match):
+        token = f"ZXQHASHTAG{len(hashtags)}QXZ"
+        hashtags.append((token, match.group(0)))
+        return token
+
+    protected_text = re.sub(r"(?<!\\w)#[\\w]+", protect_hashtag, text)
+
     url = "https://translate.googleapis.com/translate_a/single"
     response = SESSION.get(url, params={
         "client": "gtx",
         "sl": "auto",
         "tl": "fa",
         "dt": "t",
-        "q": text
+        "q": protected_text
     }, timeout=40)
     response.raise_for_status()
-    return "".join(part[0] for part in response.json()[0] if part and part[0])
+    translated = "".join(part[0] for part in response.json()[0] if part and part[0])
+
+    # Restore the original spelling and capitalization without modification.
+    for token, hashtag in hashtags:
+        translated = translated.replace(token, hashtag)
+    return translated
 
 
 def telegram_api(method):
