@@ -370,11 +370,13 @@ def fetch_channel(channel):
             # labels after their destination URL is stripped from the post.
             text_copy = BeautifulSoup(str(text_node), "html.parser")
             cta_labels = re.compile(
-                r"^(?:원문|기사\\s*원문|원문\\s*보기|기사\\s*보기|"
-                r"링크|링크\\s*보기|본문\\s*보기|"
-                r"original\\s*article|read\\s*more|full\\s*article|"
-                r"article\\s*link|source\\s*link|"
-                r"مقاله\\s*(?:اصلی)?|لینک\\s*(?:اصلی)?|مشاهده\\s*مقاله)$",
+                r"^(?:원문|기사\s*원문|원문\s*보기|기사\s*보기|"
+                r"링크|링크\s*보기|본문\s*보기|"
+                r"original\s*article|read\s*more|full\s*article|"
+                r"article\s*link|source\s*link|"
+                r"مقاله\s*(?:اصلی)?|لینک\s*(?:اصلی)?|مشاهده\s*مقاله|"
+                r"مقاله\s*اصلی\s*(?:توکن\s*پست|token\s*post)|"
+                r"(?:توکن\s*پست|token\s*post)\s*مقاله\s*اصلی)$",
                 re.IGNORECASE
             )
             for anchor in text_copy.select("a"):
