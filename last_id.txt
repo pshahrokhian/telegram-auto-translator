@@ -21,7 +21,7 @@
   "bitcoin_industry": 2451,
   "CoinBureau": 21501,
   "lookonchainchannel": 11865,
-  "theblockbeats": 214216,
+  "theblockbeats": 214217,
   "ChannelPANews": 193642,
   "foresightnews": 126884,
   "TechFlowDaily": 109711,
@@ -30,7 +30,7 @@
   "RBCcrypto": 24372,
   "forklog": 51254,
   "coinnesskr": 243816,
-  "tokenpost_kr": 161063,
+  "tokenpost_kr": 161064,
   "uzmancoin": 21809,
   "coinkolik": 30717
 }
