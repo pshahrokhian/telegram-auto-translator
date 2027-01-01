@@ -16,39 +16,20 @@ BOT_TOKEN = os.environ["BOT_TOKEN"]
 DESTINATION = "@CryptoWatchFa"
 
 SOURCES = [
-    "WatcherGuru",
-    "CoingraphNews",
-    "wublockchainenglish",
-    "BinanceResearch",
-    "rektcapitalinsider",
-    "BitcoinInsightsDaily",
+    # News
     "cointelegraph",
-    "glassnode",
-    "cryptoquant_official",
-    "CryptoRankNews",
-    "unfolded",
+    "WatcherGuru",
+    "wublockchainenglish",
     "the_block_crypto",
-    "defillama_tg",
-    "investigations",
-    "CoinDeskGlobal",
-    "binance_announcements",
-    "TreeNewsFeed",
-    "BlackBlockMarkets",
-    "bitcoin_industry",
-    "lookonchainchannel",
-    "CoinBureau",
-    "theblockbeats",
+    "BitcoinInsightsDaily",
+    # Asia
     "ChannelPANews",
-    "foresightnews",
-    "TechFlowDaily",
-    "Odaily_News",
-    "jinse2017",
-    "RBCcrypto",
-    "forklog",
-    "coinnesskr",
     "tokenpost_kr",
-    "uzmancoin",
-    "coinkolik",
+    # Data, security, official announcements
+    "lookonchainchannel",
+    "glassnode",
+    "investigations",
+    "binance_announcements",
 ]
 
 STATE_FILE = "last_id.txt"
@@ -97,21 +78,59 @@ def clean_post_text(text):
     return text.strip()
 
 
-def format_caption(translated, source_url):
-    """Keep Persian text RTL and isolate Latin URLs/handles as LTR segments."""
-    # RLM at each line/paragraph prevents mixed-script text from inheriting
-    # an incorrect direction in Telegram clients.
-    body_text = translated.strip()
-    body_text = "\u200f" + body_text.replace("\n", "\n\u200f") + "\u200f"
-    body = html.escape(body_text)
+CAPTION_LIMIT = 1024
+MESSAGE_LIMIT = 4096
+
+
+def text_length(text):
+    """Length as Telegram counts it (UTF-16 code units)."""
+    return len(text.encode("utf-16-le")) // 2
+
+
+def split_text(text, limit):
+    """Split off a head of at most `limit` units at a line or word boundary."""
+    if text_length(text) <= limit:
+        return text, ""
+    end = limit
+    while text_length(text[:end]) > limit:
+        end -= 1
+    cut = text.rfind("\n", 0, end + 1)
+    if cut < end // 2:
+        cut = text.rfind(" ", 0, end + 1)
+    if cut <= 0:
+        cut = end
+    return text[:cut].rstrip(), text[cut:].lstrip()
+
+
+def format_body(text):
+    # RLM at each line prevents mixed-script text from inheriting the wrong
+    # direction in Telegram clients.
+    return html.escape("\u200f" + text.strip().replace("\n", "\n\u200f") + "\u200f")
+
+
+def format_footer(source_url):
     source = html.escape(source_url)
     own_channel = '\u2066<a href="https://t.me/CryptoWatchFa">@CryptoWatchFa</a>\u2069'
+    return f"\u200fمنبع: <code>\u2066{source}\u2069</code>\n\n{own_channel}"
+
+
+def build_messages(translated, source_url, first_limit=MESSAGE_LIMIT):
+    """Return HTML parts; the first fits `first_limit`, the footer ends the last."""
+    # Room for the footer and for the direction mark added to each line.
+    reserve = text_length(source_url) + 60
+    rest = translated.strip()
     parts = []
-    if translated.strip():
+    limit = first_limit
+    while True:
+        room = limit - reserve - rest[:limit].count("\n")
+        head, tail = split_text(rest, max(room, limit // 2))
+        body = format_body(head) if head else ""
+        if not tail:
+            parts.append("\n\n".join(x for x in (body, format_footer(source_url)) if x))
+            return parts
         parts.append(body)
-    parts.append(f"\u200fمنبع: <code>\u2066{source}\u2069</code>")
-    parts.append(own_channel)
-    return "\u200f" + "\n\n".join(parts)
+        rest = tail
+        limit = MESSAGE_LIMIT
 
 
 def translate(text):
@@ -181,19 +200,12 @@ def telegram_post(method, data, timeout=60, files=None):
 
 
 def send_text(text):
-    while text:
-        chunk = text[:4000]
-        if len(text) > 4000:
-            cut = chunk.rfind("\n")
-            if cut > 1000:
-                chunk = chunk[:cut]
-        telegram_post("sendMessage", {
-            "chat_id": DESTINATION,
-            "text": chunk,
-            "parse_mode": "HTML",
-            "disable_web_page_preview": True
-        }, timeout=60)
-        text = text[len(chunk):].lstrip()
+    telegram_post("sendMessage", {
+        "chat_id": DESTINATION,
+        "text": text,
+        "parse_mode": "HTML",
+        "disable_web_page_preview": True
+    }, timeout=60)
 
 
 def extract_media(post):
@@ -218,6 +230,10 @@ def extract_media(post):
     # One media URL per visual wrapper. Do not append data-photo, href and
     # CSS background as separate uploads for the same picture.
     for node in post.select(".tgme_widget_message_photo_wrap, .tgme_widget_message_video_thumb"):
+        # A playable video already carries its thumbnail.
+        player = node.find_parent(class_="tgme_widget_message_video_player")
+        if player and player.select_one("video[src], video source[src]"):
+            continue
         style = node.get("style", "")
         match = re.search(r"url\(['\"]?(.*?)['\"]?\)", style)
         value = match.group(1) if match else ""
@@ -338,7 +354,7 @@ def send_media(kind, url, caption=""):
             mime_type = content_type or mimetypes.guess_type(temp_path)[0] or "application/octet-stream"
         payload = {"chat_id": DESTINATION}
         if caption:
-            payload["caption"] = caption[:1024]
+            payload["caption"] = caption
             payload["parse_mode"] = "HTML"
 
         with open(temp_path, "rb") as media_file:
@@ -379,7 +395,7 @@ def clean_editorial_noise(text):
 
         # Remove a translated "Just In:" / "Only in:" prefix, not the headline.
         line = re.sub(
-            r"^\s*(?:🚨\s*)?(?:فقط\s+(?:وارد|در)|خبر\s+فوری|just\s+in|breaking(?:\s+news)?)\s*[:：\-–—]?\s*",
+            r"^\s*(?:🚨\s*)?(?:فقط\s+(?:وارد|در)|خبر\s+فوری|just\s+in|breaking(?:\s+news)?)(?:\s*[:：]|\s+[\-–—])\s*",
             "", line, flags=re.IGNORECASE
         )
         # Translation can leave the colon on the following line.
@@ -432,6 +448,32 @@ def trim_trailing_navigation(text):
     return "\n".join(lines).rstrip()
 
 
+def extract_text(node):
+    """Return message text, breaking lines only where the source does."""
+    for br in node.find_all("br"):
+        br.replace_with("\n")
+    for block in node.find_all(["blockquote", "pre"]):
+        block.insert_before("\n")
+        block.insert_after("\n")
+    text = node.get_text().replace("\xa0", " ")
+    lines = [line.strip() for line in text.split("\n")]
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()
+
+
+def trim_handle_footer(text):
+    """Drop trailing lines that only advertise a @handle (source signatures)."""
+    handle = r"@[A-Za-z][A-Za-z0-9_]{3,}"
+    signature = re.compile(
+        r"^[^\w@#]*(?:(?:follow|join|subscribe)(?:\s+(?:us|to))?\s*[:：]?\s*)?"
+        rf"{handle}(?:[\s|｜•·/,\-–—]+{handle})*[^\w@#]*$",
+        re.IGNORECASE,
+    )
+    lines = text.splitlines()
+    while lines and (not lines[-1].strip() or signature.match(lines[-1].strip())):
+        lines.pop()
+    return "\n".join(lines)
+
+
 def fetch_channel(channel):
     url = f"https://t.me/s/{channel}"
     response = SESSION.get(url, timeout=40)
@@ -477,7 +519,7 @@ def fetch_channel(channel):
             for text_item in list(text_copy.find_all(string=True)):
                 if text_item.strip() in {"🔗", "🔗️"}:
                     text_item.extract()
-            extracted_text = text_copy.get_text("\n", strip=True)
+            extracted_text = extract_text(text_copy)
             cleaned_lines = []
             removed_cta = False
             for line in extracted_text.splitlines():
@@ -492,7 +534,9 @@ def fetch_channel(channel):
                 if removed_cta and normalized in {"🔗", "🔗️"}:
                     continue
                 cleaned_lines.append(line)
-            raw_text = clean_post_text(clean_editorial_noise(trim_trailing_navigation("\n".join(cleaned_lines))))
+            raw_text = clean_post_text(clean_editorial_noise(trim_trailing_navigation(
+                trim_handle_footer("\n".join(cleaned_lines))
+            )))
 
         # Preserve URLs from the original post while translating its prose.
         links = []
@@ -525,29 +569,28 @@ def fetch_channel(channel):
 
 def publish(channel, post):
     original = post["text"].strip()
-    translated = translate(original) if original else ""
+    # Labels such as "Just in:" can also appear only after translation.
+    translated = clean_editorial_noise(translate(original)) if original else ""
+    url = post["url"]
 
-    # Keep the source visible but non-clickable; link only our destination channel.
-    caption = format_caption(translated, post["url"])
+    if not post["media"]:
+        for message in build_messages(translated, url):
+            send_text(message)
+        return
 
-    if post["media"]:
-        first = True
-        media_sent = False
-        for kind, media_url in post["media"]:
-            try:
-                send_media(kind, media_url, caption if first else "")
-                media_sent = True
-            except Exception as error:
-                print(f"[{channel}] media delivery failed for post {post['id']}: {error}")
-                if first:
-                    fallback = caption or f"رسانه پست در تلگرام قابل انتقال نبود.\nمنبع: {post['url']}"
-                    send_text(fallback)
+    caption, *remainder = build_messages(translated, url, CAPTION_LIMIT)
+    for index, (kind, media_url) in enumerate(post["media"]):
+        try:
+            send_media(kind, media_url, caption if index == 0 else "")
+        except Exception as error:
+            print(f"[{channel}] media delivery failed for post {post['id']}: {error}")
+            if index == 0:
+                for message in build_messages(translated, url):
+                    send_text(message)
                 return
-            first = False
-        if media_sent and len(caption) > 1024:
-            send_text(caption[1024:])
-    elif caption:
-        send_text(caption)
+            break
+    for message in remainder:
+        send_text(message)
 
 
 def main():
