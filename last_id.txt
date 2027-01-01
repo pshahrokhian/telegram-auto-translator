@@ -5,7 +5,7 @@
   "cryptoquant_official": 3961,
   "rektcapitalinsider": 2247,
   "cointelegraph": 74218,
-  "wublockchainenglish": 27333,
+  "wublockchainenglish": 27334,
   "CoingraphNews": 23845,
   "WatcherGuru": 17026,
   "cryptocurrency_media": 83887,
@@ -30,7 +30,7 @@
   "RBCcrypto": 24372,
   "forklog": 51255,
   "coinnesskr": 243819,
-  "tokenpost_kr": 161147,
+  "tokenpost_kr": 161148,
   "uzmancoin": 21809,
   "coinkolik": 30717
 }
