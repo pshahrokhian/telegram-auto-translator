@@ -247,10 +247,64 @@ def send_media(kind, url, caption=""):
         # source image formats and encodings with IMAGE_PROCESS_FAILED.
         if kind == "photo":
             jpeg_path = temp_path + ".jpg"
-            with Image.open(temp_path) as source_image:
+            image_source = temp_path
+
+            # Some Telegram preview pages expose a wrapper URL instead of the
+            # actual image. If the response is HTML, resolve its image metadata
+            # and download the real image before attempting the JPEG conversion.
+            try:
+                with Image.open(image_source) as check_image:
+                    check_image.verify()
+            except Exception:
+                with open(temp_path, "rb") as html_file:
+                    page = BeautifulSoup(html_file.read(), "html.parser")
+                candidates = []
+                for meta in page.select('meta[property="og:image"], meta[name="twitter:image"]'):
+                    value = meta.get("content", "").strip()
+                    if value:
+                        candidates.append(urljoin(url, value))
+                for node in page.select("img[src], img[data-src]"):
+                    value = (node.get("src") or node.get("data-src") or "").strip()
+                    if value:
+                        candidates.append(urljoin(url, value))
+                for node in page.select('[style*="background"]'):
+                    match = re.search(r"url\(['\"]?(.*?)['\"]?\)", node.get("style", ""))
+                    if match:
+                        candidates.append(urljoin(url, match.group(1)))
+
+                resolved = False
+                for candidate in dict.fromkeys(candidates):
+                    try:
+                        image_response = SESSION.get(candidate, timeout=(20, 60))
+                        image_response.raise_for_status()
+                        with tempfile.NamedTemporaryFile(prefix="cryptowatch_img_", suffix=".bin", delete=False) as candidate_file:
+                            candidate_path = candidate_file.name
+                            candidate_file.write(image_response.content)
+                        try:
+                            with Image.open(candidate_path) as check_image:
+                                check_image.verify()
+                            os.remove(temp_path)
+                            temp_path = candidate_path
+                            image_source = candidate_path
+                            resolved = True
+                            print(f"[media] resolved HTML image wrapper to actual image: {candidate}")
+                            break
+                        except Exception:
+                            os.remove(candidate_path)
+                    except Exception as candidate_error:
+                        print(f"[media] image candidate failed ({candidate}): {candidate_error}")
+
+                if not resolved:
+                    raise RuntimeError(
+                        f"photo URL returned {content_type or 'unknown content'} rather than an image; "
+                        f"no valid og:image/twitter:image/img candidate found"
+                    )
+
+            with Image.open(image_source) as source_image:
                 normalized = ImageOps.exif_transpose(source_image).convert("RGB")
                 normalized.save(jpeg_path, format="JPEG", quality=90, optimize=True)
-            os.remove(temp_path)
+            if os.path.exists(temp_path):
+                os.remove(temp_path)
             temp_path = jpeg_path
             mime_type = "image/jpeg"
         else:
