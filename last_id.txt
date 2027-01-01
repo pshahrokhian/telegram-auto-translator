@@ -1,7 +1,7 @@
 {
   "BitcoinInsightsDaily": 2459,
   "BinanceResearch": 994,
-  "glassnode": 2295,
+  "glassnode": 2296,
   "cryptoquant_official": 3961,
   "rektcapitalinsider": 2247,
   "cointelegraph": 74218,
