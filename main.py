@@ -127,7 +127,7 @@ def translate(text):
         hashtags.append((token, match.group(0)))
         return token
 
-    protected_text = re.sub(r"(?<!\\w)#[\\w]+", protect_hashtag, text)
+    protected_text = re.sub(r"(?<!\w)#[\w]+", protect_hashtag, text)
 
     url = "https://translate.googleapis.com/translate_a/single"
     response = SESSION.get(url, params={
@@ -364,7 +364,24 @@ def fetch_channel(channel):
             continue
 
         text_node = node.select_one(".tgme_widget_message_text")
-        raw_text = clean_post_text(text_node.get_text("\n", strip=True)) if text_node else ""
+        raw_text = ""
+        if text_node:
+            # Remove standalone source/article CTA anchors that become empty
+            # labels after their destination URL is stripped from the post.
+            text_copy = BeautifulSoup(str(text_node), "html.parser")
+            cta_labels = re.compile(
+                r"^(?:원문|기사\\s*원문|원문\\s*보기|기사\\s*보기|"
+                r"링크|링크\\s*보기|본문\\s*보기|"
+                r"original\\s*article|read\\s*more|full\\s*article|"
+                r"article\\s*link|source\\s*link|"
+                r"مقاله\\s*(?:اصلی)?|لینک\\s*(?:اصلی)?|مشاهده\\s*مقاله)$",
+                re.IGNORECASE
+            )
+            for anchor in text_copy.select("a"):
+                label = " ".join(anchor.get_text(" ", strip=True).split())
+                if not label or cta_labels.match(label):
+                    anchor.decompose()
+            raw_text = clean_post_text(text_copy.get_text("\n", strip=True))
 
         # Preserve URLs from the original post while translating its prose.
         links = []
