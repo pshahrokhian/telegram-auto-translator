@@ -391,10 +391,25 @@ def fetch_channel(channel):
                 if not label or cta_labels.match(label) or is_tokenpost_cta:
                     anchor.decompose()
             # Remove a standalone link icon left behind beside a deleted CTA.
-            for node in list(text_copy.find_all(string=True)):
-                if node.strip() in {"🔗", "🔗️"}:
-                    node.extract()
-            raw_text = clean_post_text(text_copy.get_text("\n", strip=True))
+            for text_item in list(text_copy.find_all(string=True)):
+                if text_item.strip() in {"🔗", "🔗️"}:
+                    text_item.extract()
+            extracted_text = text_copy.get_text("\n", strip=True)
+            cleaned_lines = []
+            removed_cta = False
+            for line in extracted_text.splitlines():
+                normalized = re.sub(r"[\u200e\u200f\u202a-\u202e\u2066-\u2069\u200b-\u200d\ufeff]", "", line)
+                normalized = " ".join(normalized.split()).strip()
+                if (
+                    re.fullmatch(r"(?:متن\s+)?(?:اصلی\s+)?مقاله\s+(?:token\s*post|توکن\s*پست)", normalized, re.IGNORECASE)
+                    or re.fullmatch(r"(?:مقاله|لینک)\s+اصلی", normalized)
+                ):
+                    removed_cta = True
+                    continue
+                if removed_cta and normalized in {"🔗", "🔗️"}:
+                    continue
+                cleaned_lines.append(line)
+            raw_text = clean_post_text("\n".join(cleaned_lines))
 
         # Preserve URLs from the original post while translating its prose.
         links = []
