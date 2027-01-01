@@ -179,36 +179,42 @@ def extract_media(post):
     media = []
     seen = set()
 
-    # Telegram public previews commonly expose photos as CSS background URLs.
+    def add_once(kind, value):
+        if not value:
+            return
+        value = value.strip()
+        if value.startswith("//"):
+            value = "https:" + value
+        if not value.startswith("http"):
+            return
+        # Telegram sometimes exposes the same photo through data-photo,
+        # href and CSS background on one wrapper. Canonicalize URL identity.
+        identity = value.split("#", 1)[0]
+        if identity not in seen:
+            media.append((kind, value))
+            seen.add(identity)
+
+    # One media URL per visual wrapper. Do not append data-photo, href and
+    # CSS background as separate uploads for the same picture.
     for node in post.select(".tgme_widget_message_photo_wrap, .tgme_widget_message_video_thumb"):
-        candidates = [node.get("data-photo", ""), node.get("href", ""), node.get("style", "")]
-        for candidate in candidates:
-            match = re.search(r"url\(['\"]?(.*?)['\"]?\)", candidate)
-            value = match.group(1) if match else candidate
-            if value.startswith("//"):
-                value = "https:" + value
-            if value.startswith("http") and value not in seen:
-                kind = "photo"
-                media.append((kind, value))
-                seen.add(value)
+        style = node.get("style", "")
+        match = re.search(r"url\(['\"]?(.*?)['\"]?\)", style)
+        value = match.group(1) if match else ""
+        if not value:
+            value = node.get("data-photo", "")
+        if not value:
+            value = node.get("href", "")
+        add_once("photo", value)
 
     for node in post.select("video, video source, .tgme_widget_message_video source"):
         value = node.get("src") or node.get("data-src")
         if value:
-            value = urljoin("https://t.me", value)
-            if value.startswith("http") and value not in seen:
-                media.append(("video", value))
-                seen.add(value)
+            add_once("video", urljoin("https://t.me", value))
 
-    # Public channel pages may expose a downloadable document link.
     for node in post.select(".tgme_widget_message_document_wrap a[href]"):
-        value = node.get("href", "")
-        if value.startswith("http") and value not in seen:
-            media.append(("document", value))
-            seen.add(value)
+        add_once("document", node.get("href", ""))
 
     return media
-
 
 def send_media(kind, url, caption=""):
     """Download source media to the runner, then upload the actual file to Telegram."""
