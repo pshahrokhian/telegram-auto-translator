@@ -349,6 +349,48 @@ def send_media(kind, url, caption=""):
             os.remove(temp_path)
 
 
+def clean_editorial_noise(text):
+    """Remove translated feed labels and empty article-link prompts without touching article copy."""
+    if not text:
+        return text
+
+    cleaned = []
+    for line in text.splitlines():
+        visible = re.sub(
+            r"[\u200e\u200f\u202a-\u202e\u2066-\u2069\u200b-\u200d\ufeff]",
+            "", line
+        ).strip()
+        normalized = " ".join(visible.split()).lower()
+
+        # Standalone breaking-news labels / decorative alert markers.
+        if normalized in {
+            "🚨", "🚨️", "فقط وارد", "فقط در", "خبر فوری",
+            "just in", "breaking", "breaking news",
+        }:
+            continue
+
+        # Empty link/article CTA labels left after their URLs are removed.
+        if normalized in {
+            "- پیوند", "پیوند", "لینک", "لینک مقاله",
+            "مقاله اصلی", "مشاهده مقاله", "read more",
+            "original article", "article link", "link",
+        }:
+            continue
+
+        # Remove a translated "Just In:" / "Only in:" prefix, not the headline.
+        line = re.sub(
+            r"^\s*(?:🚨\s*)?(?:فقط\s+(?:وارد|در)|خبر\s+فوری|just\s+in|breaking(?:\s+news)?)\s*[:：\-–—]?\s*",
+            "", line, flags=re.IGNORECASE
+        )
+        # Translation can leave the colon on the following line.
+        line = re.sub(r"^\s*[:：]\s*", "", line)
+        if line.strip() in {"🚨", "🚨️"}:
+            continue
+        cleaned.append(line)
+
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(cleaned)).strip()
+
+
 def trim_trailing_navigation(text):
     """Remove only recognizable navigation/footer menus at the very end of a post."""
     if not text:
@@ -450,7 +492,7 @@ def fetch_channel(channel):
                 if removed_cta and normalized in {"🔗", "🔗️"}:
                     continue
                 cleaned_lines.append(line)
-            raw_text = clean_post_text(trim_trailing_navigation("\n".join(cleaned_lines)))
+            raw_text = clean_post_text(clean_editorial_noise(trim_trailing_navigation("\n".join(cleaned_lines))))
 
         # Preserve URLs from the original post while translating its prose.
         links = []
