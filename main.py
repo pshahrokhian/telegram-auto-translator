@@ -8,6 +8,7 @@ import tempfile
 from datetime import datetime
 from zoneinfo import ZoneInfo
 import requests
+from PIL import Image, ImageOps
 from bs4 import BeautifulSoup
 from urllib.parse import urljoin
 
@@ -242,7 +243,18 @@ def send_media(kind, url, caption=""):
         if total == 0:
             raise RuntimeError("downloaded media is empty")
 
-        mime_type = content_type or mimetypes.guess_type(temp_path)[0] or "application/octet-stream"
+        # Normalize photos to a standard RGB JPEG; Telegram rejects some
+        # source image formats and encodings with IMAGE_PROCESS_FAILED.
+        if kind == "photo":
+            jpeg_path = temp_path + ".jpg"
+            with Image.open(temp_path) as source_image:
+                normalized = ImageOps.exif_transpose(source_image).convert("RGB")
+                normalized.save(jpeg_path, format="JPEG", quality=90, optimize=True)
+            os.remove(temp_path)
+            temp_path = jpeg_path
+            mime_type = "image/jpeg"
+        else:
+            mime_type = content_type or mimetypes.guess_type(temp_path)[0] or "application/octet-stream"
         payload = {"chat_id": DESTINATION}
         if caption:
             payload["caption"] = caption[:1024]
