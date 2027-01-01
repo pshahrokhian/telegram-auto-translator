@@ -197,6 +197,9 @@ Format:
 - Then an empty line and the post's hashtags, if it has any.
 - A post that is already very short stays one or two lines; do not pad it.
 Rules:
+- The sentences must back up the headline: give the evidence or figure behind it.
+- Every sentence must make sense to a reader who has not seen the original. Skip side
+  remarks and notes about what the article does not cover.
 - Keep the key numbers, names and dates. Keep uncertainty: a rumour, claim,
   forecast or possibility must not become a fact. Add nothing of your own.
 - Leave out advertising, channel signatures, subscribe/follow prompts, footer menus,
