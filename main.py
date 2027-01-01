@@ -349,6 +349,47 @@ def send_media(kind, url, caption=""):
             os.remove(temp_path)
 
 
+def trim_trailing_navigation(text):
+    """Remove only recognizable navigation/footer menus at the very end of a post."""
+    if not text:
+        return text
+
+    labels = {
+        "اخبار", "خبر", "بازارها", "بازار", "یوتیوب", "ویدیو", "ویدئو",
+        "news", "markets", "market", "youtube", "videos", "video",
+        "home", "subscribe", "telegram", "website",
+    }
+    separators = {"|", "｜", "•", "·", "／", "/", "—", "–", "-", ":", "："}
+
+    lines = text.splitlines()
+    while lines and not lines[-1].strip():
+        lines.pop()
+
+    # Require at least two known navigation labels in a contiguous trailing
+    # cluster. This avoids deleting ordinary article text or a single word.
+    i = len(lines) - 1
+    label_count = 0
+    while i >= 0:
+        line = re.sub(
+            r"[\u200e\u200f\u202a-\u202e\u2066-\u2069\u200b-\u200d\ufeff]",
+            "", lines[i]
+        )
+        normalized = " ".join(line.split()).strip().lower()
+        if normalized in labels:
+            label_count += 1
+            i -= 1
+            continue
+        if normalized in separators or not normalized:
+            i -= 1
+            continue
+        break
+
+    if label_count >= 2:
+        lines = lines[:i + 1]
+
+    return "\n".join(lines).rstrip()
+
+
 def fetch_channel(channel):
     url = f"https://t.me/s/{channel}"
     response = SESSION.get(url, timeout=40)
@@ -381,7 +422,7 @@ def fetch_channel(channel):
             )
             for anchor in text_copy.select("a"):
                 label = " ".join(anchor.get_text(" ", strip=True).split())
-                compact_label = re.sub(r"\\s+", "", label).lower()
+                compact_label = re.sub(r"\s+", "", label).lower()
                 is_tokenpost_cta = (
                     ("원문" in label and ("토큰포스트" in label or "tokenpost" in compact_label))
                     or label in {"텍스트 원문", "토큰포스트 원문", "TokenPost 원문"}
@@ -409,7 +450,7 @@ def fetch_channel(channel):
                 if removed_cta and normalized in {"🔗", "🔗️"}:
                     continue
                 cleaned_lines.append(line)
-            raw_text = clean_post_text("\n".join(cleaned_lines))
+            raw_text = clean_post_text(trim_trailing_navigation("\n".join(cleaned_lines)))
 
         # Preserve URLs from the original post while translating its prose.
         links = []
