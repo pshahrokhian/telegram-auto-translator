@@ -30,7 +30,7 @@
   "RBCcrypto": 24372,
   "forklog": 51255,
   "coinnesskr": 243819,
-  "tokenpost_kr": 161178,
+  "tokenpost_kr": 161179,
   "uzmancoin": 21809,
   "coinkolik": 30717
 }
