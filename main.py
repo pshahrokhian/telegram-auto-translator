@@ -381,8 +381,19 @@ def fetch_channel(channel):
             )
             for anchor in text_copy.select("a"):
                 label = " ".join(anchor.get_text(" ", strip=True).split())
-                if not label or cta_labels.match(label):
+                compact_label = re.sub(r"\\s+", "", label).lower()
+                is_tokenpost_cta = (
+                    ("원문" in label and ("토큰포스트" in label or "tokenpost" in compact_label))
+                    or label in {"텍스트 원문", "토큰포스트 원문", "TokenPost 원문"}
+                    or "متن اصلی مقاله tokenpost" in compact_label
+                    or "متن اصلی توکنپست" in compact_label
+                )
+                if not label or cta_labels.match(label) or is_tokenpost_cta:
                     anchor.decompose()
+            # Remove a standalone link icon left behind beside a deleted CTA.
+            for node in list(text_copy.find_all(string=True)):
+                if node.strip() in {"🔗", "🔗️"}:
+                    node.extract()
             raw_text = clean_post_text(text_copy.get_text("\n", strip=True))
 
         # Preserve URLs from the original post while translating its prose.
