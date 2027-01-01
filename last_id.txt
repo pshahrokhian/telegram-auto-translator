@@ -22,7 +22,7 @@
   "CoinBureau": 21501,
   "lookonchainchannel": 11867,
   "theblockbeats": 214222,
-  "ChannelPANews": 193670,
+  "ChannelPANews": 193671,
   "foresightnews": 126885,
   "TechFlowDaily": 109720,
   "Odaily_News": 168327,
