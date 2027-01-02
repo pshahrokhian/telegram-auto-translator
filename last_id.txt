@@ -7,7 +7,7 @@
   "cointelegraph": 74237,
   "wublockchainenglish": 27340,
   "CoingraphNews": 23845,
-  "WatcherGuru": 17037,
+  "WatcherGuru": 17038,
   "cryptocurrency_media": 83887,
   "CryptoRankNews": 13563,
   "unfolded": 20722,
