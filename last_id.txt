@@ -22,7 +22,7 @@
   "CoinBureau": 21501,
   "lookonchainchannel": 11872,
   "theblockbeats": 214222,
-  "ChannelPANews": 193692,
+  "ChannelPANews": 193693,
   "foresightnews": 126885,
   "TechFlowDaily": 109720,
   "Odaily_News": 168327,
@@ -30,7 +30,7 @@
   "RBCcrypto": 24372,
   "forklog": 51255,
   "coinnesskr": 243819,
-  "tokenpost_kr": 161318,
+  "tokenpost_kr": 161319,
   "uzmancoin": 21809,
   "coinkolik": 30717
 }
