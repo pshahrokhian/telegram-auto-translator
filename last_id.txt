@@ -4,7 +4,7 @@
   "glassnode": 2296,
   "cryptoquant_official": 3961,
   "rektcapitalinsider": 2247,
-  "cointelegraph": 74226,
+  "cointelegraph": 74227,
   "wublockchainenglish": 27339,
   "CoingraphNews": 23845,
   "WatcherGuru": 17028,
