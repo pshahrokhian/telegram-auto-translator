@@ -4,7 +4,7 @@
   "glassnode": 2296,
   "cryptoquant_official": 3961,
   "rektcapitalinsider": 2247,
-  "cointelegraph": 74241,
+  "cointelegraph": 74243,
   "wublockchainenglish": 27340,
   "CoingraphNews": 23845,
   "WatcherGuru": 17041,
@@ -30,7 +30,7 @@
   "RBCcrypto": 24372,
   "forklog": 51255,
   "coinnesskr": 243819,
-  "tokenpost_kr": 161469,
+  "tokenpost_kr": 161470,
   "uzmancoin": 21809,
   "coinkolik": 30717
 }
